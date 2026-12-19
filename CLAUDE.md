@@ -56,6 +56,7 @@ messages --version  # Should output version number
 notes --version
 reminders --version
 classifier --version
+lucash -c 'echo ok'  # lucash --version prints the brush engine version
 ```
 
 ## Formula Types
@@ -63,6 +64,8 @@ classifier --version
 **Node.js packages** (messages, notes, reminders): Pull from npm registry, use `std_npm_args`, macOS-only.
 
 **Ruby gems** (classifier): Pull from GitHub releases, bundle gem dependencies as resources, build from gemspec.
+
+**Rust crates** (lucash): Pull a tag tarball from GitHub, build with `cargo install` and `std_cargo_args(path: ...)`, and install the `lucash` and `lsc` commands.
 
 ## Updating a Formula
 
