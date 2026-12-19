@@ -56,7 +56,8 @@ messages --version  # Should output version number
 notes --version
 reminders --version
 classifier --version
-lucash -c 'echo ok'  # lucash --version prints the brush engine version
+lucash --version     # Prints "lucash X.Y.Z (git hash)"
+lv 2>&1 | head -1    # Prints the lv usage; lv and lvx are symlinks to lucash
 ```
 
 ## Formula Types
@@ -65,7 +66,7 @@ lucash -c 'echo ok'  # lucash --version prints the brush engine version
 
 **Ruby gems** (classifier): Pull from GitHub releases, bundle gem dependencies as resources, build from gemspec.
 
-**Rust binaries** (lucash): Install the release archives that the lucash release workflow uploads, one per platform in `on_macos`/`on_linux` and `on_arm`/`on_intel` blocks. Copy each `sha256` from the `lucash-<target>.sha256` asset of the release. `--HEAD` builds `main` from source with Rust.
+**Rust binaries** (lucash): Install the release archives that the lucash release workflow uploads, one per platform in `on_macos`/`on_linux` and `on_arm`/`on_intel` blocks. Copy each `sha256` from the `lucash-<target>.sha256` asset of the release. `install` also makes the `lv` and `lvx` symlinks to `lucash`; the binary picks its mode from its name. `--HEAD` builds `main` from source with Rust.
 
 ## Updating a Formula
 
