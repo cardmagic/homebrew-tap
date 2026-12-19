@@ -65,7 +65,7 @@ lucash -c 'echo ok'  # lucash --version prints the brush engine version
 
 **Ruby gems** (classifier): Pull from GitHub releases, bundle gem dependencies as resources, build from gemspec.
 
-**Rust crates** (lucash): Pull a tag tarball from GitHub, build with `cargo install` and `std_cargo_args(path: ...)`, and install the `lucash` and `lsc` commands.
+**Rust binaries** (lucash): Install the release archives that the lucash release workflow uploads, one per platform in `on_macos`/`on_linux` and `on_arm`/`on_intel` blocks. Copy each `sha256` from the `lucash-<target>.sha256` asset of the release. `--HEAD` builds `main` from source with Rust.
 
 ## Updating a Formula
 
