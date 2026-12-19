@@ -3,6 +3,11 @@ class Lucash < Formula
   homepage "https://github.com/cardmagic/lucash"
   license "MIT"
 
+  head do
+    url "https://github.com/cardmagic/lucash.git", branch: "main"
+    depends_on "rust" => :build
+  end
+
   on_macos do
     on_arm do
       url "https://github.com/cardmagic/lucash/releases/download/v0.2.0/lucash-aarch64-apple-darwin.tar.gz"
@@ -23,11 +28,6 @@ class Lucash < Formula
       url "https://github.com/cardmagic/lucash/releases/download/v0.2.0/lucash-x86_64-unknown-linux-gnu.tar.gz"
       sha256 "06e1239c24c20eb84ae3ec7be2baa42be57c306429de5be7f18daa4400230aba"
     end
-  end
-
-  head do
-    url "https://github.com/cardmagic/lucash.git", branch: "main"
-    depends_on "rust" => :build
   end
 
   def install
