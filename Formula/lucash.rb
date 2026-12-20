@@ -10,23 +10,23 @@ class Lucash < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.3.0/lucash-aarch64-apple-darwin.tar.gz"
-      sha256 "ade03fb8f719f2d66314268da7ca48d7135cf7275b85e3a3d195bfa426c4e257"
+      url "https://github.com/cardmagic/lucash/releases/download/v0.3.1/lucash-aarch64-apple-darwin.tar.gz"
+      sha256 "db4efce65c4d2bed61a8d62fd695d492a895ea5a65f4e7bc9d62f7a8ba2bfc8d"
     end
     on_intel do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.3.0/lucash-x86_64-apple-darwin.tar.gz"
-      sha256 "4b8b9d29b83752e002cc5d46366192e3dcbabf8be901696e69baf5be2b5d77d2"
+      url "https://github.com/cardmagic/lucash/releases/download/v0.3.1/lucash-x86_64-apple-darwin.tar.gz"
+      sha256 "7aae873e7d5803db9f3c6e3157ee7c9619a9d63a47ace68b8803d7f210728fb7"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.3.0/lucash-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "335ff58ca2705913bf0d2e4e7f0a36cd98aa04c8f0562540708ffc8a36b6aad8"
+      url "https://github.com/cardmagic/lucash/releases/download/v0.3.1/lucash-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "72b897fad10fda10e9adac63a0eb4aca1e4d37ef0801a371d5150384ec674716"
     end
     on_intel do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.3.0/lucash-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "10a38687d6b4d42b4d2df8630553157c654898841349158a18fed8209b4ca900"
+      url "https://github.com/cardmagic/lucash/releases/download/v0.3.1/lucash-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "49342117a38b4454954ce43aed6a9cae3bf4369a428b5db5e403205fa46a84fd"
     end
   end
 
@@ -44,6 +44,7 @@ class Lucash < Formula
   test do
     assert_equal "hello\n", shell_output("#{bin}/lucash -c 'echo hello'")
     assert_match(/^lucash \d+\.\d+\.\d+/, shell_output("#{bin}/lucash --version"))
+    assert_match(/^lsc \d+\.\d+\.\d+/, shell_output("#{bin}/lsc --version"))
 
     (testpath/"port.lsh").write <<~EOS
       const port: number = 8080
