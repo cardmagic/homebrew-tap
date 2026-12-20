@@ -10,23 +10,23 @@ class Lucash < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.4.0/lucash-aarch64-apple-darwin.tar.gz"
-      sha256 "856993be90d2fd54fca3fb9ede53ec85776f981dd209f2b381bf35f93fa914e9"
+      url "https://github.com/cardmagic/lucash/releases/download/v0.5.0/lucash-aarch64-apple-darwin.tar.gz"
+      sha256 "890a74aad4cbc1a3590b519d57b142b2f7c75b2b44c35029f6dab2bb35f7ae62"
     end
     on_intel do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.4.0/lucash-x86_64-apple-darwin.tar.gz"
-      sha256 "2c4297b102ba66aadca73f9791b4c8740f8174a9a030992faab5af649825645f"
+      url "https://github.com/cardmagic/lucash/releases/download/v0.5.0/lucash-x86_64-apple-darwin.tar.gz"
+      sha256 "8828160268f0dc8f3c74aaae5dc77b20633ff1ced2880df33a4423f2f2b162bf"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.4.0/lucash-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "aa7f68b3fe88731157103027d030923c9975853beaac22bf19c0d85904a71d8c"
+      url "https://github.com/cardmagic/lucash/releases/download/v0.5.0/lucash-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "ec2bb6cb4ccbe8969e48d12b3cad788ba6e6f336f2b1894d31dc1fe50736f40b"
     end
     on_intel do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.4.0/lucash-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "7fc63eef3e40e665f4a30d1bde58db7425271f447b34d37d0dd720a29916bd12"
+      url "https://github.com/cardmagic/lucash/releases/download/v0.5.0/lucash-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "264c039156fd46a757c4c9fe8f5baa4ec2032e6ef3bc6aca17beec5c84b9abc8"
     end
   end
 
