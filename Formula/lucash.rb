@@ -10,23 +10,23 @@ class Lucash < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.3.1/lucash-aarch64-apple-darwin.tar.gz"
-      sha256 "db4efce65c4d2bed61a8d62fd695d492a895ea5a65f4e7bc9d62f7a8ba2bfc8d"
+      url "https://github.com/cardmagic/lucash/releases/download/v0.4.0/lucash-aarch64-apple-darwin.tar.gz"
+      sha256 "856993be90d2fd54fca3fb9ede53ec85776f981dd209f2b381bf35f93fa914e9"
     end
     on_intel do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.3.1/lucash-x86_64-apple-darwin.tar.gz"
-      sha256 "7aae873e7d5803db9f3c6e3157ee7c9619a9d63a47ace68b8803d7f210728fb7"
+      url "https://github.com/cardmagic/lucash/releases/download/v0.4.0/lucash-x86_64-apple-darwin.tar.gz"
+      sha256 "2c4297b102ba66aadca73f9791b4c8740f8174a9a030992faab5af649825645f"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.3.1/lucash-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "72b897fad10fda10e9adac63a0eb4aca1e4d37ef0801a371d5150384ec674716"
+      url "https://github.com/cardmagic/lucash/releases/download/v0.4.0/lucash-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "aa7f68b3fe88731157103027d030923c9975853beaac22bf19c0d85904a71d8c"
     end
     on_intel do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.3.1/lucash-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "49342117a38b4454954ce43aed6a9cae3bf4369a428b5db5e403205fa46a84fd"
+      url "https://github.com/cardmagic/lucash/releases/download/v0.4.0/lucash-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "7fc63eef3e40e665f4a30d1bde58db7425271f447b34d37d0dd720a29916bd12"
     end
   end
 
@@ -52,6 +52,15 @@ class Lucash < Formula
     EOS
     assert_equal "8080\n", shell_output("#{bin}/lucash port.lsh")
     assert_equal "8080\n", shell_output("#{bin}/lv run port.lsh")
+
+    (testpath/"hosts.lsh").write <<~EOS
+      const hosts = ["web1", "db1"]
+      const web = hosts.filter(h => h.startsWith("web")).join(",")
+      if (web.length > 0) {
+        echo "$web"
+      }
+    EOS
+    assert_equal "web1\n", shell_output("#{bin}/lucash hosts.lsh")
     assert_match "usage: lv", shell_output("#{bin}/lv 2>&1", 2)
 
     (testpath/"deploy.lsh").write <<~EOS
