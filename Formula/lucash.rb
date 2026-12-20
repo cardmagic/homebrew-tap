@@ -1,31 +1,31 @@
 class Lucash < Formula
   desc "Regular old bash shell with modern gradual typing"
-  homepage "https://github.com/cardmagic/lucash"
+  homepage "https://github.com/lucash-org/lucash"
   license "MIT"
 
   head do
-    url "https://github.com/cardmagic/lucash.git", branch: "main"
+    url "https://github.com/lucash-org/lucash.git", branch: "main"
     depends_on "rust" => :build
   end
 
   on_macos do
     on_arm do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.5.0/lucash-aarch64-apple-darwin.tar.gz"
+      url "https://github.com/lucash-org/lucash/releases/download/v0.5.0/lucash-aarch64-apple-darwin.tar.gz"
       sha256 "890a74aad4cbc1a3590b519d57b142b2f7c75b2b44c35029f6dab2bb35f7ae62"
     end
     on_intel do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.5.0/lucash-x86_64-apple-darwin.tar.gz"
+      url "https://github.com/lucash-org/lucash/releases/download/v0.5.0/lucash-x86_64-apple-darwin.tar.gz"
       sha256 "8828160268f0dc8f3c74aaae5dc77b20633ff1ced2880df33a4423f2f2b162bf"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.5.0/lucash-aarch64-unknown-linux-gnu.tar.gz"
+      url "https://github.com/lucash-org/lucash/releases/download/v0.5.0/lucash-aarch64-unknown-linux-gnu.tar.gz"
       sha256 "ec2bb6cb4ccbe8969e48d12b3cad788ba6e6f336f2b1894d31dc1fe50736f40b"
     end
     on_intel do
-      url "https://github.com/cardmagic/lucash/releases/download/v0.5.0/lucash-x86_64-unknown-linux-gnu.tar.gz"
+      url "https://github.com/lucash-org/lucash/releases/download/v0.5.0/lucash-x86_64-unknown-linux-gnu.tar.gz"
       sha256 "264c039156fd46a757c4c9fe8f5baa4ec2032e6ef3bc6aca17beec5c84b9abc8"
     end
   end
