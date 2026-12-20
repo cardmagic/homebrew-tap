@@ -1,5 +1,5 @@
 class Lucash < Formula
-  desc "Regular old bash shell with modern progressive typing"
+  desc "Regular old bash shell with modern gradual typing"
   homepage "https://github.com/cardmagic/lucash"
   license "MIT"
 
