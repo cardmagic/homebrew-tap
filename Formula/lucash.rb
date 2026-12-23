@@ -10,23 +10,23 @@ class Lucash < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/lucash-org/lucash/releases/download/v0.7.0/lucash-aarch64-apple-darwin.tar.gz"
-      sha256 "20bad83760d6a478a52a705d21b10f28952f42153b3f9e7b5ba94ef7c6abdf19"
+      url "https://github.com/lucash-org/lucash/releases/download/v0.8.0/lucash-aarch64-apple-darwin.tar.gz"
+      sha256 "e209eec888bfa58309698ad71871fb907364d9329182a716dbf1e07eeae725c1"
     end
     on_intel do
-      url "https://github.com/lucash-org/lucash/releases/download/v0.7.0/lucash-x86_64-apple-darwin.tar.gz"
-      sha256 "873c29435cd87becc20d6509431c6b6f0b78c7dd8dbaf7c4d0faf63e0cb9bc06"
+      url "https://github.com/lucash-org/lucash/releases/download/v0.8.0/lucash-x86_64-apple-darwin.tar.gz"
+      sha256 "db8af82f4a165d1d55dd61b5fb05caaf2d5ef481e23e3a92e6e4f983e3a61102"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/lucash-org/lucash/releases/download/v0.7.0/lucash-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "cd90327cab67f69427bd80a5c35d18611cdfd3fa36b31885c2d0239f75c3b250"
+      url "https://github.com/lucash-org/lucash/releases/download/v0.8.0/lucash-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "5c0e9ac93ce1e56edf27783933dcf8bc8a49dd70d6fa202d2a7213c84ae6377c"
     end
     on_intel do
-      url "https://github.com/lucash-org/lucash/releases/download/v0.7.0/lucash-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "50a0066a8c6665685edc8cf4b0a52878afbd1b2018eff19fd80433e2d33f489a"
+      url "https://github.com/lucash-org/lucash/releases/download/v0.8.0/lucash-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "cd224f538d387dc879f7bb1b88335327db73b8104070ee21ffff99f7964492b3"
     end
   end
 
