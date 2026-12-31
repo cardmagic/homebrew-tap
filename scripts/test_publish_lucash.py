@@ -38,6 +38,9 @@ class FakeGithub:
         self.dispatches = 0
         self.fail_patch = False
         self.run_count = 1
+        self.run_reads = 0
+        self.latest_run = None
+        self.gate_response = {"context": pub.GATE, "state": "success"}
 
     def __call__(self, method, path, payload=None, **params):
         self.calls.append((method, path, payload, params))
@@ -69,9 +72,16 @@ class FakeGithub:
             return None
         if (method, path) == ("GET", f"actions/workflows/{pub.VALIDATION}/runs"):
             assert params == {"branch": BRANCH, "event": "workflow_dispatch", "head_sha": SHA, "per_page": 100}
-            return {"total_count": self.run_count, "workflow_runs": [self.run] * self.run_count}
+            self.run_reads += 1
+            run = self.latest_run if self.run_reads > 1 and self.latest_run is not None else self.run
+            return {"total_count": self.run_count, "workflow_runs": [run] * self.run_count}
         if (method, path) == ("GET", "actions/runs/1234/attempts/1/jobs"):
             return {"total_count": len(self.jobs), "jobs": self.jobs}
+        if (method, path) == ("POST", f"statuses/{SHA}"):
+            assert payload["context"] == pub.GATE and payload["state"] == "success"
+            assert payload["target_url"] == f"https://github.com/{pub.REPO}/actions/runs/1234/attempts/1"
+            assert self.run_reads >= 2
+            return self.gate_response
         if (method, path) == ("PATCH", "git/refs/heads/main"):
             assert payload == {"sha": SHA, "force": False}
             if self.fail_patch:
@@ -100,6 +110,7 @@ class PublisherTest(unittest.TestCase):
     def assert_main_unchanged(self):
         self.assertEqual(self.gh.refs["main"], BASE)
         self.assertFalse(any(call[0] == "PATCH" for call in self.gh.calls))
+        self.assertFalse(any(call[1].startswith("statuses/") for call in self.gh.calls))
 
     def publisher_env(self):
         return {
@@ -140,6 +151,8 @@ class PublisherTest(unittest.TestCase):
         self.assert_main_unchanged()
         self.promote()
         self.assertEqual(self.gh.refs["main"], SHA)
+        writes = [call[1] for call in self.gh.calls if call[0] in ("POST", "PATCH")]
+        self.assertEqual(writes[-2:], [f"statuses/{SHA}", "git/refs/heads/main"])
 
     def test_idempotent_equal_formula_no_remote_mutations(self):
         self.assertIsNone(self.stage(OLD, OLD_TAG, pub.sha256(OLD)))
@@ -238,6 +251,28 @@ class PublisherTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Main advanced"):
             self.promote()
         self.assertEqual(self.gh.refs["main"], ADVANCED)
+        self.assertFalse(any(call[0] == "PATCH" or call[1].startswith("statuses/") for call in self.gh.calls))
+
+    def test_validation_newer_attempt_never_posts_gate(self):
+        self.staged()
+        self.gh.latest_run = {**self.gh.run, "run_attempt": 2}
+        with self.assertRaisesRegex(ValueError, "attempt changed"):
+            self.promote()
+        self.assert_main_unchanged()
+
+    def test_validation_newer_run_never_posts_gate(self):
+        self.staged()
+        self.gh.latest_run = {**self.gh.run, "id": 1235}
+        with self.assertRaisesRegex(ValueError, "attempt changed"):
+            self.promote()
+        self.assert_main_unchanged()
+
+    def test_gate_recording_failure_never_promotes(self):
+        self.staged()
+        self.gh.gate_response = {"context": "other", "state": "success"}
+        with self.assertRaisesRegex(ValueError, "Gate status"):
+            self.promote()
+        self.assertEqual(self.gh.refs["main"], BASE)
         self.assertFalse(any(call[0] == "PATCH" for call in self.gh.calls))
 
     def test_protection_rejection_never_bypasses(self):
@@ -253,7 +288,27 @@ class PublisherTest(unittest.TestCase):
         self.staged()
         self.gh.refs["main"] = SHA
         self.promote()
-        self.assertFalse(any(call[0] == "PATCH" for call in self.gh.calls))
+        self.assertFalse(any(call[0] == "PATCH" or call[1].startswith("statuses/") for call in self.gh.calls))
+
+
+class WorkflowGateTest(unittest.TestCase):
+    def test_pr_and_dispatch_aggregate_names_are_distinct(self):
+        root = Path(__file__).resolve().parents[1] / ".github/workflows"
+        validation = (root / "lucash-validation.yml").read_text()
+        publisher = (root / "lucash-release.yml").read_text()
+        self.assertIn("pull_request:", validation)
+        self.assertIn("workflow_dispatch:", validation)
+        self.assertIn("if: always()", validation)
+        self.assertIn("github.event_name == 'workflow_dispatch' && 'homebrew-ci-dispatch-gate' || 'homebrew-ci-gate'", validation)
+        self.assertIn('test "$VALIDATE" = success', validation)
+        self.assertIn('test "$HOMEBREW" = success', validation)
+        self.assertIn('matrix:\n        os: [macos-26, macos-26-intel]', validation)
+        self.assertNotIn("continue-on-error", validation)
+        self.assertIn("homebrew-ci-dispatch-gate", pub.REQUIRED)
+        self.assertNotIn(pub.GATE, pub.REQUIRED)
+        self.assertEqual(publisher.count("statuses: write"), 1)
+        self.assertIn("statuses: write", publisher.split("  publish:\n", 1)[1])
+        self.assertNotIn("statuses: write", validation)
 
 
 if __name__ == "__main__":

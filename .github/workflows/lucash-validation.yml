@@ -83,3 +83,18 @@ jobs:
           "$(brew --prefix cardmagic/tap/lucash)/bin/lucash" --version
           "$(brew --prefix cardmagic/tap/lucash)/bin/lsc" --version
 
+  homebrew-ci-gate:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'homebrew-ci-dispatch-gate' || 'homebrew-ci-gate' }}
+    if: always()
+    needs: [validate-pr, test-pr-homebrew]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require all validation jobs to succeed
+        env:
+          VALIDATE: ${{ needs.validate-pr.result }}
+          HOMEBREW: ${{ needs.test-pr-homebrew.result }}
+        run: |
+          test "$VALIDATE" = success
+          test "$HOMEBREW" = success

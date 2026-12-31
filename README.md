@@ -32,20 +32,30 @@ release metadata, and GitHub build attestations against the exact tag and commit
 The publisher stages an exact commit changing only `Formula/lucash.rb` on a
 unique `lucash-release-candidates/` branch. It explicitly dispatches the
 read-only validation workflow (the normal pull-request checks) on that commit,
-with no new credentials. Once all three required jobs pass on that exact SHA,
+with no new credentials. Once all three validation jobs and the dispatch aggregate gate pass on that exact SHA,
 including Homebrew installation/tests on both Apple Silicon and Intel macOS,
-a separate job fast-forwards main without force. Main advancing, ambiguous CI,
+a separate job posts the required `homebrew-ci-gate` commit status on that
+exact candidate SHA, then fast-forwards main without force. Only this publisher
+job has `statuses: write`; the upstream dispatch token and validation jobs
+cannot post the gate status. The shared validation workflow also requires success from all three validation
+jobs through its always-run aggregate job. Main advancing, ambiguous CI,
 failed, skipped, or missing checks, or a GitHub branch protection rejection
 stops the publisher. A repeated release with the same pins is a no-op; an older
 release or differing pins for the same release is refused. Candidate refs
 remain available for audit. No tap credentials are needed by the verifier or
 tests.
 
-Configure main's required status checks as `validate-pr`,
-`test-pr-homebrew (macos-26)`, and `test-pr-homebrew (macos-26-intel)`,
-from GitHub Actions, with no bypass. Do not require a pull request for this
-exact-tested-commit fast-forward publisher. A GitHub rejection is fatal; it
-never changes the protection settings.
+Configure main with the single required context `homebrew-ci-gate`, bound
+to the verified GitHub Actions status/check source, with no bypass. A
+disposable protected-branch test demonstrated that checks from
+`workflow_dispatch` alone do not satisfy a required direct-push check. The
+validation workflow deliberately names its dispatch aggregate
+`homebrew-ci-dispatch-gate`, avoiding a collision with the explicit commit
+status. Only pull-request runs emit a check named `homebrew-ci-gate`. Before enforcing the
+rule on main, validate the actual status source app ID and protected-push
+acceptance in an isolated branch. Do not require a pull request for this
+exact-tested-commit fast-forward publisher. A GitHub rejection is fatal;
+it never changes the protection settings.
 
 For an isolated local bump, with authenticated GitHub CLI and Python 3.11+:
 

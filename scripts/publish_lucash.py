@@ -14,8 +14,12 @@ from update_lucash import FORMULA_PIN, render_formula, version
 
 REPO = "cardmagic/homebrew-tap"
 VALIDATION = "lucash-validation.yml"
+GATE = "homebrew-ci-gate"
 FORMULA = "Formula/lucash.rb"
-REQUIRED = {"validate-pr", "test-pr-homebrew (macos-26)", "test-pr-homebrew (macos-26-intel)"}
+REQUIRED = {
+    "validate-pr", "test-pr-homebrew (macos-26)", "test-pr-homebrew (macos-26-intel)",
+    "homebrew-ci-dispatch-gate",
+}
 
 
 def require(condition, message):
@@ -83,7 +87,8 @@ def stage(base, branch, digest, tag, candidate_branch, content):
         "tree": [{"path": FORMULA, "mode": "100644", "type": "blob", "sha": blob}],
     })["sha"]
     sha = commit_sha(api("POST", "git/commits", {
-        "message": f"chore: bump Lucash formula to {tag}", "tree": tree, "parents": [base],
+        "message": f"chore: bump Lucash formula to {tag}\n\nRelease candidate: {candidate_branch}",
+        "tree": tree, "parents": [base],
     })["sha"])
     verify_candidate(sha, base, digest)
     api("POST", "git/refs", {"ref": f"refs/heads/{candidate_branch}", "sha": sha})
@@ -94,28 +99,41 @@ def stage(base, branch, digest, tag, candidate_branch, content):
     return sha
 
 
+def current_validation_run(sha, candidate_branch):
+    response = api("GET", f"actions/workflows/{VALIDATION}/runs",
+                   branch=candidate_branch, event="workflow_dispatch", head_sha=sha, per_page=100)
+    require(response["total_count"] <= 1, "Ambiguous candidate validation runs")
+    if response["total_count"] == 0:
+        return None
+    run, = response["workflow_runs"]
+    require(run["head_sha"] == sha and run["head_branch"] == candidate_branch
+            and run["event"] == "workflow_dispatch", "Wrong validation run")
+    require(isinstance(run["id"], int) and run["id"] > 0
+            and isinstance(run["run_attempt"], int) and run["run_attempt"] > 0,
+            "Invalid validation run identity")
+    return run
+
+
+def passed_jobs(run, sha):
+    require(run["status"] == "completed" and run["conclusion"] == "success",
+            "Validation did not complete successfully")
+    response = api("GET", f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", per_page=100)
+    jobs = response["jobs"]
+    require(response["total_count"] == len(REQUIRED) == len(jobs)
+            and {job["name"] for job in jobs} == REQUIRED
+            and all(job["head_sha"] == sha and job["status"] == "completed"
+                    and job["conclusion"] == "success" for job in jobs),
+            "Exact candidate did not pass all required jobs")
+
+
 def wait_for_validation(sha, candidate_branch, timeout=25 * 60):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        response = api("GET", f"actions/workflows/{VALIDATION}/runs",
-                       branch=candidate_branch, event="workflow_dispatch", head_sha=sha, per_page=100)
-        require(response["total_count"] <= 1, "Ambiguous candidate validation runs")
-        if response["total_count"] == 1:
-            run, = response["workflow_runs"]
-            require(run["head_sha"] == sha and run["head_branch"] == candidate_branch
-                    and run["event"] == "workflow_dispatch", "Wrong validation run")
-            if run["status"] == "completed":
-                require(run["conclusion"] == "success", f"Validation failed: {run['conclusion']}")
-                response = api("GET", f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs",
-                               per_page=100)
-                jobs = response["jobs"]
-                require(response["total_count"] == len(REQUIRED) == len(jobs)
-                        and {job["name"] for job in jobs} == REQUIRED
-                        and all(job["head_sha"] == sha and job["status"] == "completed"
-                                and job["conclusion"] == "success" for job in jobs),
-                        "Exact candidate did not pass all required jobs")
-                print(f"All three required jobs passed on {sha}: run {run['id']}")
-                return
+        run = current_validation_run(sha, candidate_branch)
+        if run and run["status"] == "completed":
+            passed_jobs(run, sha)
+            print(f"All four required jobs passed on {sha}: run {run['id']}")
+            return run
         time.sleep(15)
     raise ValueError("Timed out awaiting candidate CI; main unchanged")
 
@@ -123,13 +141,31 @@ def wait_for_validation(sha, candidate_branch, timeout=25 * 60):
 def promote(base, branch, digest, sha, candidate_branch):
     verify_candidate(sha, base, digest)
     require(branch_head(candidate_branch) == sha, "Candidate branch changed")
-    wait_for_validation(sha, candidate_branch)
+    run = wait_for_validation(sha, candidate_branch)
     require(branch_head(candidate_branch) == sha, "Candidate branch changed after validation")
-    if branch_head(branch) == sha:
+    head = branch_head(branch)
+    if head == sha:
         print(f"Candidate {sha} already promoted")
         return
-    require(branch_head(branch) == base, "Main advanced during validation; retry from current main")
-    # Non-force fast-forward only; required branch checks are enforced by GitHub.
+    require(head == base, "Main advanced during validation; retry from current main")
+    # The dispatch jobs do not satisfy the protected-branch check themselves.
+    # Reconfirm the latest attempt and exact successful job set before creating
+    # the sole gate status; no success status is ever posted to the publisher's base.
+    latest = current_validation_run(sha, candidate_branch)
+    require(latest is not None and latest["id"] == run["id"]
+            and latest["run_attempt"] == run["run_attempt"], "Validation attempt changed; retry")
+    passed_jobs(latest, sha)
+    require(branch_head(candidate_branch) == sha and branch_head(branch) == base,
+            "Ref changed before posting gate")
+    status = api("POST", f"statuses/{sha}", {
+        "state": "success", "context": GATE,
+        "description": "Exact candidate passed Linux and both macOS validation jobs",
+        "target_url": f"https://github.com/{REPO}/actions/runs/{run['id']}/attempts/{run['run_attempt']}",
+    })
+    require(status["context"] == GATE and status["state"] == "success", "Gate status was not recorded")
+    require(branch_head(candidate_branch) == sha and branch_head(branch) == base,
+            "Ref changed before promotion")
+    # Non-force fast-forward only; source-bound required status enforced by GitHub.
     # A concurrent unrelated advancement cannot be overwritten.
     api("PATCH", f"git/refs/heads/{branch}", {"sha": sha, "force": False})
     require(branch_head(branch) == sha and sha256(formula_at(sha)) == digest,
