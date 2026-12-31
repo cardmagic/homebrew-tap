@@ -1,8 +1,12 @@
 name: Lucash Homebrew release
 
 on:
-  repository_dispatch:
-    types: [lucash-release]
+  workflow_dispatch:
+    inputs:
+      manifest:
+        description: Verified release manifest (tag, source_sha, sha256)
+        required: true
+        type: string
 
 permissions: {}
 
@@ -16,6 +20,7 @@ concurrency:
 
 jobs:
   prepare:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -32,11 +37,11 @@ jobs:
         id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-          MANIFEST: ${{ toJSON(github.event.client_payload) }}
-          TAG: ${{ github.event.client_payload.tag }}
+          MANIFEST: ${{ inputs.manifest }}
         run: |
           python3 -B -m unittest discover -s scripts -v
           printf '%s' "$MANIFEST" > "$RUNNER_TEMP/manifest.json"
+          TAG=$(jq -er .tag "$RUNNER_TEMP/manifest.json")
           python3 -B scripts/update_lucash.py --tag "$TAG" --manifest "$RUNNER_TEMP/manifest.json"
           {
             echo "base_blob=$(git rev-parse HEAD:Formula/lucash.rb)"
@@ -115,5 +120,7 @@ jobs:
             -f "message=chore: bump Lucash formula to $TAG" \
             -f "content=$(base64 -w 0 candidate/lucash.rb)" \
             -f "sha=$BASE_BLOB" -f "branch=$BRANCH" > "$RUNNER_TEMP/update.json"
-          published=$(gh api "$api" --method GET -f ref="$BRANCH" --jq .content | base64 -d | sha256sum | cut -d ' ' -f 1)
+          commit=$(jq -er .commit.sha "$RUNNER_TEMP/update.json")
+          published=$(gh api "$api" --method GET -f ref="$commit" --jq .content | base64 -d | sha256sum | cut -d ' ' -f 1)
           test "$published" = "$FORMULA_SHA256"
+          echo "Published tested formula at $commit"

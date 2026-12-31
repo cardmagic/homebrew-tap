@@ -24,9 +24,10 @@ brew tap cardmagic/tap
 
 ## Lucash release automation
 
-The Lucash release workflow dispatches `lucash-release` only after publication of
-a stable release, with `tag`, `source_sha`, and the four target SHA-256 digests in
-`sha256`. The tap independently verifies the archive bytes, checksum sidecars,
+The Lucash release workflow invokes the tap's `lucash-release.yml` only after
+publication of a stable release, passing a JSON `manifest` input with `tag`,
+`source_sha`, and four target SHA-256 digests in `sha256`. Its dispatch token
+needs Actions write access to this tap, not Contents write. The tap independently verifies the archive bytes, checksum sidecars,
 release metadata, and GitHub build attestations against the exact tag and commit.
 The candidate formula is tested with Homebrew on both Apple Silicon and Intel
 macOS runners, then a separate write-scoped job updates only
