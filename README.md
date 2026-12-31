@@ -43,4 +43,6 @@ python3 -B scripts/update_lucash.py --tag v0.11.0
 git diff -- Formula/lucash.rb
 ```
 
-The updater does not push, install, or publish anything.
+The updater does not push, install, or publish anything. Pull requests also run
+the updater tests and install/test their exact pinned formula on both hosted
+macOS architectures, with read-only permissions and no publishing jobs.

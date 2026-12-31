@@ -1,6 +1,8 @@
 name: Lucash Homebrew release
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       manifest:
@@ -15,12 +17,74 @@ defaults:
     shell: bash
 
 concurrency:
-  group: lucash-homebrew-release
+  group: ${{ github.event_name == 'workflow_dispatch' && 'lucash-homebrew-release' || format('lucash-homebrew-pr-{0}', github.event.pull_request.number) }}
   cancel-in-progress: false
 
 jobs:
+  validate-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.validate.outputs.tag }}
+      formula_sha256: ${{ steps.validate.outputs.formula_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test updater and identify the pinned formula
+        id: validate
+        run: |
+          python3 -B -m unittest discover -s scripts -v
+          PYTHONPATH=scripts python3 -B - <<'PYTHON' >> "$GITHUB_OUTPUT"
+          from pathlib import Path
+          from update_lucash import FORMULA_PIN, render_formula
+
+          formula = Path("Formula/lucash.rb")
+          text = formula.read_bytes().decode("utf-8")
+          matches = list(FORMULA_PIN.finditer(text))
+          tag = matches[0]["tag"]
+          pins = {match["target"]: match["digest"] for match in matches}
+          assert render_formula(text, tag, pins) == text
+          print(f"tag={tag}")
+          PYTHON
+          echo "formula_sha256=$(sha256sum Formula/lucash.rb | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+  test-pr-homebrew:
+    if: github.event_name == 'pull_request'
+    needs: validate-pr
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify and test the PR formula using Homebrew
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          FORMULA_SHA256: ${{ needs.validate-pr.outputs.formula_sha256 }}
+          TAG: ${{ needs.validate-pr.outputs.tag }}
+        run: |
+          echo "$FORMULA_SHA256  Formula/lucash.rb" | shasum -a 256 -c
+          brew tap cardmagic/tap
+          cp Formula/lucash.rb "$(brew --repository cardmagic/tap)/Formula/lucash.rb"
+          brew install cardmagic/tap/lucash
+          brew test cardmagic/tap/lucash
+          test "$(brew list --versions lucash)" = "lucash ${TAG#v}"
+          "$(brew --prefix cardmagic/tap/lucash)/bin/lucash" --version
+          "$(brew --prefix cardmagic/tap/lucash)/bin/lsc" --version
+
   prepare:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -56,6 +120,7 @@ jobs:
           retention-days: 1
 
   test-homebrew:
+    if: github.event_name == 'workflow_dispatch'
     needs: prepare
     runs-on: ${{ matrix.os }}
     strategy:
@@ -87,6 +152,7 @@ jobs:
           "$(brew --prefix cardmagic/tap/lucash)/bin/lsc" --version
 
   publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     needs: [prepare, test-homebrew]
     runs-on: ubuntu-latest
     timeout-minutes: 5
