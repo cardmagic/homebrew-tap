@@ -1,0 +1,85 @@
+name: Lucash Homebrew validation
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Exact release candidate commit to validate
+        required: true
+        type: string
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  validate-pr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.validate.outputs.tag }}
+      formula_sha256: ${{ steps.validate.outputs.formula_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test updater and identify the pinned formula
+        id: validate
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            test "$GITHUB_SHA" = "$CANDIDATE_SHA"
+            [[ "$GITHUB_REF" =~ ^refs/heads/lucash-release-candidates/[0-9]+-[0-9]+$ ]]
+          fi
+          python3 -B -m unittest discover -s scripts -v
+          PYTHONPATH=scripts python3 -B - <<'PYTHON' >> "$GITHUB_OUTPUT"
+          from pathlib import Path
+          from update_lucash import FORMULA_PIN, render_formula
+
+          formula = Path("Formula/lucash.rb")
+          text = formula.read_bytes().decode("utf-8")
+          matches = list(FORMULA_PIN.finditer(text))
+          tag = matches[0]["tag"]
+          pins = {match["target"]: match["digest"] for match in matches}
+          assert render_formula(text, tag, pins) == text
+          print(f"tag={tag}")
+          PYTHON
+          echo "formula_sha256=$(sha256sum Formula/lucash.rb | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+  test-pr-homebrew:
+    needs: validate-pr
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify and test the PR formula using Homebrew
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          FORMULA_SHA256: ${{ needs.validate-pr.outputs.formula_sha256 }}
+          TAG: ${{ needs.validate-pr.outputs.tag }}
+        run: |
+          echo "$FORMULA_SHA256  Formula/lucash.rb" | shasum -a 256 -c
+          brew tap cardmagic/tap
+          cp Formula/lucash.rb "$(brew --repository cardmagic/tap)/Formula/lucash.rb"
+          brew install cardmagic/tap/lucash
+          brew test cardmagic/tap/lucash
+          test "$(brew list --versions lucash)" = "lucash ${TAG#v}"
+          "$(brew --prefix cardmagic/tap/lucash)/bin/lucash" --version
+          "$(brew --prefix cardmagic/tap/lucash)/bin/lsc" --version
+

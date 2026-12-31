@@ -29,11 +29,23 @@ publication of a stable release, passing a JSON `manifest` input with `tag`,
 `source_sha`, and four target SHA-256 digests in `sha256`. Its dispatch token
 needs Actions write access to this tap, not Contents write. The tap independently verifies the archive bytes, checksum sidecars,
 release metadata, and GitHub build attestations against the exact tag and commit.
-The candidate formula is tested with Homebrew on both Apple Silicon and Intel
-macOS runners, then a separate write-scoped job updates only
-`Formula/lucash.rb` if its original blob is unchanged. A repeated release with
-the same pins is a no-op; an older release or differing pins for the same release
-is refused. No tap credentials are needed by the verifier or tests.
+The publisher stages an exact commit changing only `Formula/lucash.rb` on a
+unique `lucash-release-candidates/` branch. It explicitly dispatches the
+read-only validation workflow (the normal pull-request checks) on that commit,
+with no new credentials. Once all three required jobs pass on that exact SHA,
+including Homebrew installation/tests on both Apple Silicon and Intel macOS,
+a separate job fast-forwards main without force. Main advancing, ambiguous CI,
+failed, skipped, or missing checks, or a GitHub branch protection rejection
+stops the publisher. A repeated release with the same pins is a no-op; an older
+release or differing pins for the same release is refused. Candidate refs
+remain available for audit. No tap credentials are needed by the verifier or
+tests.
+
+Configure main's required status checks as `validate-pr`,
+`test-pr-homebrew (macos-26)`, and `test-pr-homebrew (macos-26-intel)`,
+from GitHub Actions, with no bypass. Do not require a pull request for this
+exact-tested-commit fast-forward publisher. A GitHub rejection is fatal; it
+never changes the protection settings.
 
 For an isolated local bump, with authenticated GitHub CLI and Python 3.11+:
 
