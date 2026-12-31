@@ -1,0 +1,119 @@
+name: Lucash Homebrew release
+
+on:
+  repository_dispatch:
+    types: [lucash-release]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: lucash-homebrew-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      base_blob: ${{ steps.prepare.outputs.base_blob }}
+      formula_sha256: ${{ steps.prepare.outputs.formula_sha256 }}
+      tag: ${{ steps.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test deterministic updater and verify published assets
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST: ${{ toJSON(github.event.client_payload) }}
+          TAG: ${{ github.event.client_payload.tag }}
+        run: |
+          python3 -B -m unittest discover -s scripts -v
+          printf '%s' "$MANIFEST" > "$RUNNER_TEMP/manifest.json"
+          python3 -B scripts/update_lucash.py --tag "$TAG" --manifest "$RUNNER_TEMP/manifest.json"
+          {
+            echo "base_blob=$(git rev-parse HEAD:Formula/lucash.rb)"
+            echo "formula_sha256=$(sha256sum Formula/lucash.rb | cut -d ' ' -f 1)"
+            echo "tag=$TAG"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-lucash-formula
+          path: Formula/lucash.rb
+          if-no-files-found: error
+          retention-days: 1
+
+  test-homebrew:
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tested-lucash-formula
+          path: candidate
+      - name: Verify and test candidate using Homebrew
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          FORMULA_SHA256: ${{ needs.prepare.outputs.formula_sha256 }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          echo "$FORMULA_SHA256  candidate/lucash.rb" | shasum -a 256 -c
+          brew tap cardmagic/tap
+          cp candidate/lucash.rb "$(brew --repository cardmagic/tap)/Formula/lucash.rb"
+          brew install cardmagic/tap/lucash
+          brew test cardmagic/tap/lucash
+          test "$(brew list --versions lucash)" = "lucash ${TAG#v}"
+          "$(brew --prefix cardmagic/tap/lucash)/bin/lucash" --version
+          "$(brew --prefix cardmagic/tap/lucash)/bin/lsc" --version
+
+  publish:
+    needs: [prepare, test-homebrew]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tested-lucash-formula
+          path: candidate
+      - name: Publish only the byte-identical tested formula
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORMULA_SHA256: ${{ needs.prepare.outputs.formula_sha256 }}
+          BASE_BLOB: ${{ needs.prepare.outputs.base_blob }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          echo "$FORMULA_SHA256  candidate/lucash.rb" | sha256sum -c
+          api="repos/$GITHUB_REPOSITORY/contents/Formula/lucash.rb"
+          current=$(gh api "$api" --method GET -f ref="$BRANCH")
+          blob=$(jq -r .sha <<< "$current")
+          if [ "$(jq -r .content <<< "$current" | base64 -d | sha256sum | cut -d ' ' -f 1)" = "$FORMULA_SHA256" ]; then
+            echo "$TAG already published; nothing to do."
+            exit 0
+          fi
+          # The contents API provides a compare-and-swap against the original
+          # formula blob and touches no unrelated files or branch history.
+          test "$blob" = "$BASE_BLOB"
+          gh api "$api" --method PUT \
+            -f "message=chore: bump Lucash formula to $TAG" \
+            -f "content=$(base64 -w 0 candidate/lucash.rb)" \
+            -f "sha=$BASE_BLOB" -f "branch=$BRANCH" > "$RUNNER_TEMP/update.json"
+          published=$(gh api "$api" --method GET -f ref="$BRANCH" --jq .content | base64 -d | sha256sum | cut -d ' ' -f 1)
+          test "$published" = "$FORMULA_SHA256"
