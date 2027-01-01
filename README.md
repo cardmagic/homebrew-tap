@@ -35,7 +35,10 @@ read-only validation workflow (the normal pull-request checks) on that commit,
 with no new credentials. Once all three validation jobs and the dispatch aggregate gate pass on that exact SHA,
 including Homebrew installation/tests on both Apple Silicon and Intel macOS,
 a separate job posts the required `homebrew-ci-gate` commit status on that
-exact candidate SHA, then fast-forwards main without force. Only this publisher
+exact candidate SHA, then fast-forwards main without force. The publisher waits
+up to 75 minutes for that validation run so a long GitHub runner queue does not
+fail a healthy release. A completed validation that did not succeed still stops
+the publisher immediately. Only this publisher
 job has `statuses: write`; the upstream dispatch token and validation jobs
 cannot post the gate status. The shared validation workflow also requires success from all three validation
 jobs through its always-run aggregate job. Main advancing, ambiguous CI,
