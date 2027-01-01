@@ -351,8 +351,8 @@ class WorkflowGateTest(unittest.TestCase):
             job: int(re.search(r"timeout-minutes: (\d+)", publisher.split(f"  {job}:\n", 1)[1]).group(1))
             for job in ("prepare", "stage", "publish")
         }
-        self.assertEqual(timeouts, {"prepare": 3, "stage": 1, "publish": 85})
-        self.assertGreater(timeouts["publish"] * 60, pub.VALIDATION_WAIT_SECONDS)
+        self.assertEqual(timeouts, {"prepare": 5, "stage": 4, "publish": 79})
+        self.assertGreaterEqual(timeouts["publish"] * 60 - pub.VALIDATION_WAIT_SECONDS, 4 * 60)
         self.assertLess(sum(timeouts.values()), 90)
 
 
