@@ -1,6 +1,8 @@
 """Exercise the actual publisher stages against an in-memory GitHub API."""
 import base64
+import inspect
 import os
+import re
 import tempfile
 from pathlib import Path
 import subprocess
@@ -240,10 +242,43 @@ class PublisherTest(unittest.TestCase):
 
     def test_timeout_is_bounded_and_no_main_mutation(self):
         self.staged()
-        with patch("publish_lucash.time.monotonic", side_effect=[0, 100]):
-            with self.assertRaisesRegex(ValueError, "Timed out"):
+        with patch("publish_lucash.time.monotonic", side_effect=[0, 100, 100]):
+            with self.assertRaisesRegex(
+                ValueError,
+                r"Timed out after waiting 100s for candidate CI \(no validation run\); main unchanged",
+            ):
                 pub.wait_for_validation(SHA, BRANCH, timeout=1)
         self.assert_main_unchanged()
+
+    def test_timeout_reports_waited_run(self):
+        self.staged()
+        self.gh.run["status"] = "in_progress"
+        self.gh.run["conclusion"] = None
+        clock = iter([0, 0, 20, 20])
+        with patch("publish_lucash.time.monotonic", side_effect=lambda: next(clock)), \
+             patch("publish_lucash.time.sleep"):
+            with self.assertRaisesRegex(
+                ValueError,
+                rf"Timed out after waiting 20s for candidate CI "
+                rf"\(https://github.com/{re.escape(pub.REPO)}/actions/runs/1234\); main unchanged",
+            ):
+                pub.wait_for_validation(SHA, BRANCH, timeout=15)
+        self.assertGreaterEqual(self.gh.run_reads, 1)
+        self.assert_main_unchanged()
+
+    def test_failed_validation_stops_without_waiting(self):
+        self.staged()
+        self.gh.run["conclusion"] = "failure"
+        with patch("publish_lucash.time.sleep") as slept:
+            with self.assertRaisesRegex(ValueError, "did not complete successfully"):
+                pub.wait_for_validation(SHA, BRANCH)
+        slept.assert_not_called()
+        self.assert_main_unchanged()
+
+    def test_default_validation_wait_is_seventy_five_minutes(self):
+        default = inspect.signature(pub.wait_for_validation).parameters["timeout"].default
+        self.assertEqual(default, 75 * 60)
+        self.assertEqual(pub.VALIDATION_WAIT_SECONDS, 75 * 60)
 
     def test_main_race_blocks_promotion(self):
         self.staged()
@@ -309,6 +344,16 @@ class WorkflowGateTest(unittest.TestCase):
         self.assertEqual(publisher.count("statuses: write"), 1)
         self.assertIn("statuses: write", publisher.split("  publish:\n", 1)[1])
         self.assertNotIn("statuses: write", validation)
+
+    def test_release_timeouts_outlast_validation_wait_under_ninety_minutes(self):
+        publisher = (Path(__file__).resolve().parents[1] / ".github/workflows/lucash-release.yml").read_text()
+        timeouts = {
+            job: int(re.search(r"timeout-minutes: (\d+)", publisher.split(f"  {job}:\n", 1)[1]).group(1))
+            for job in ("prepare", "stage", "publish")
+        }
+        self.assertEqual(timeouts, {"prepare": 3, "stage": 1, "publish": 85})
+        self.assertGreater(timeouts["publish"] * 60, pub.VALIDATION_WAIT_SECONDS)
+        self.assertLess(sum(timeouts.values()), 90)
 
 
 if __name__ == "__main__":

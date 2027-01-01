@@ -16,6 +16,7 @@ REPO = "cardmagic/homebrew-tap"
 VALIDATION = "lucash-validation.yml"
 GATE = "homebrew-ci-gate"
 FORMULA = "Formula/lucash.rb"
+VALIDATION_WAIT_SECONDS = 75 * 60
 REQUIRED = {
     "validate-pr", "test-pr-homebrew (macos-26)", "test-pr-homebrew (macos-26-intel)",
     "homebrew-ci-dispatch-gate",
@@ -126,8 +127,10 @@ def passed_jobs(run, sha):
             "Exact candidate did not pass all required jobs")
 
 
-def wait_for_validation(sha, candidate_branch, timeout=25 * 60):
-    deadline = time.monotonic() + timeout
+def wait_for_validation(sha, candidate_branch, timeout=VALIDATION_WAIT_SECONDS):
+    started = time.monotonic()
+    deadline = started + timeout
+    run = None
     while time.monotonic() < deadline:
         run = current_validation_run(sha, candidate_branch)
         if run and run["status"] == "completed":
@@ -135,7 +138,14 @@ def wait_for_validation(sha, candidate_branch, timeout=25 * 60):
             print(f"All four required jobs passed on {sha}: run {run['id']}")
             return run
         time.sleep(15)
-    raise ValueError("Timed out awaiting candidate CI; main unchanged")
+    waited = max(0, int(time.monotonic() - started))
+    watched = (
+        f"https://github.com/{REPO}/actions/runs/{run['id']}"
+        if run is not None else "no validation run"
+    )
+    raise ValueError(
+        f"Timed out after waiting {waited}s for candidate CI ({watched}); main unchanged"
+    )
 
 
 def promote(base, branch, digest, sha, candidate_branch):
